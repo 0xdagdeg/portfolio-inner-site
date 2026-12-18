@@ -9,6 +9,7 @@ import { IconName } from '../../assets/icons';
 import Credits from '../applications/Credits';
 import wallpaper from '../../assets/pictures/windows-wallpaper.jpg'
 import ArcadeMachine from '../applications/ArcadeMachine';
+import Blog from '../applications/Blog';
 
 export interface DesktopProps { }
 
@@ -45,6 +46,12 @@ const APPLICATIONS: {
         name: 'Credits',
         shortcutIcon: 'credits',
         component: Credits,
+    },
+    blog: {
+        key: 'blog',
+        name: 'Writeups',
+        shortcutIcon: 'cd',
+        component: Blog,
     },
 };
 
