@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420">
+  <rect width="900" height="420" fill="#0c0c0c"/>
+  <rect x="16" y="16" width="868" height="388" fill="#101810" stroke="#4f6f4f" stroke-width="2"/>
+  <text x="40" y="58" fill="#7CFC00" font-family="Courier New, monospace" font-size="24">root@htb:~# nmap -sC -sV 10.10.10.X</text>
+  <text x="40" y="104" fill="#c8ffc8" font-family="Courier New, monospace" font-size="18">PORT   STATE SERVICE  VERSION</text>
+  <text x="40" y="136" fill="#7CFC00" font-family="Courier New, monospace" font-size="18">22/tcp open  ssh      OpenSSH 8.2p1</text>
+  <text x="40" y="168" fill="#7CFC00" font-family="Courier New, monospace" font-size="18">80/tcp open  http     Apache httpd 2.4.41</text>
+  <text x="40" y="216" fill="#8fbf8f" font-family="Courier New, monospace" font-size="16">| http-methods:</text>
+  <text x="56" y="242" fill="#8fbf8f" font-family="Courier New, monospace" font-size="16">|_  Supported Methods: GET HEAD POST OPTIONS</text>
+  <text x="40" y="290" fill="#8fbf8f" font-family="Courier New, monospace" font-size="16">|_http-title: Example HTB Machine</text>
+  <text x="40" y="350" fill="#7CFC00" font-family="Courier New, monospace" font-size="18">Nmap done: 1 IP address (1 host up) scanned in 0.42 seconds</text>
+</svg>
