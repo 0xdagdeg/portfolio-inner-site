@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Routes, Route, useLocation, useNavigate, useParams } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -51,41 +51,261 @@ const getHeadings = (markdown: string): { id: string; text: string }[] => {
     return headings;
 };
 
+interface WriteupViewProps {
+    post: BlogPost;
+    orderedPosts: BlogPost[];
+    onSelect: (slug: string) => void;
+}
+
+const WriteupView: React.FC<WriteupViewProps> = ({
+    post,
+    orderedPosts,
+    onSelect,
+}) => {
+    const [content, setContent] = useState<string>('');
+    const [loading, setLoading] = useState<boolean>(false);
+    const [error, setError] = useState<string>('');
+
+    useEffect(() => {
+        let cancelled = false;
+        setLoading(true);
+        setError('');
+        setContent('');
+        const url = `${process.env.PUBLIC_URL}/blog/posts/${post.slug}.md`;
+
+        fetch(url)
+            .then((res) => {
+                if (!res.ok) {
+                    throw new Error(`Could not load post (${res.status})`);
+                }
+                return res.text();
+            })
+            .then((text) => {
+                if (cancelled) return;
+                setContent(text);
+                setLoading(false);
+            })
+            .catch((err: Error) => {
+                if (cancelled) return;
+                setError(err.message || 'Failed to load post.');
+                setLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [post.slug]);
+
+    const headings = useMemo(() => getHeadings(content), [content]);
+
+    const relatedPosts = useMemo(() => {
+        return orderedPosts
+            .filter((p) => p.slug !== post.slug)
+            .map((p) => {
+                const sharedTags = p.tags.filter((tag) =>
+                    post.tags.includes(tag)
+                ).length;
+                const sameOs = p.os && p.os === post.os ? 1 : 0;
+                const sameDifficulty =
+                    p.difficulty && p.difficulty === post.difficulty ? 1 : 0;
+                return { post: p, score: sharedTags + sameOs + sameDifficulty };
+            })
+            .filter(({ score }) => score > 0)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 3)
+            .map(({ post: p }) => p);
+    }, [orderedPosts, post]);
+
+    return (
+        <div style={styles.contentOuter}>
+            <div style={styles.readerTop}>
+                <div style={styles.propertiesBar}>
+                    <span style={styles.property}>
+                        <b>TITLE:</b> {post.title}
+                    </span>
+                    <span style={styles.property}>
+                        <b>BOX:</b> {post.box || 'N/A'}
+                    </span>
+                    <span style={styles.property}>
+                        <b>OS:</b> {post.os || 'N/A'}
+                    </span>
+                    <span style={styles.property}>
+                        <b>LEVEL:</b> {post.difficulty || 'N/A'}
+                    </span>
+                </div>
+                {headings.length > 0 && (
+                    <div style={styles.tocInline}>
+                        <span style={styles.tocInlineTitle}>JUMP TO:</span>
+                        {headings.map((heading) => (
+                            <a
+                                key={`${heading.id}-${heading.text}`}
+                                href={`#${heading.id}`}
+                                className="blog-toc-link"
+                                onClick={(event) => {
+                                    event.preventDefault();
+                                    const target = document.getElementById(
+                                        heading.id
+                                    );
+                                    if (target) {
+                                        target.scrollIntoView({
+                                            behavior: 'smooth',
+                                            block: 'start',
+                                        });
+                                    }
+                                }}
+                            >
+                                {heading.text}
+                            </a>
+                        ))}
+                    </div>
+                )}
+            </div>
+            <div
+                id="blog-reader"
+                style={styles.contentInner}
+                className="blog-post-content"
+            >
+                {loading && <p style={styles.statusText}>Opening file...</p>}
+                {!loading && error && (
+                    <div>
+                        <p style={styles.errorText}>Failed to load this file.</p>
+                        <p style={styles.statusText}>{error}</p>
+                    </div>
+                )}
+                {!loading && !error && (
+                    <>
+                        <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            rehypePlugins={[rehypeSlug, rehypeHighlight]}
+                        >
+                            {content}
+                        </ReactMarkdown>
+
+                        {relatedPosts.length > 0 && (
+                            <div style={styles.related}>
+                                <h3>RELATED FILES</h3>
+                                <div style={styles.relatedList}>
+                                    {relatedPosts.map((p) => (
+                                        <button
+                                            key={p.slug}
+                                            type="button"
+                                            className="site-button"
+                                            onClick={() => onSelect(p.slug)}
+                                            style={styles.relatedButton}
+                                        >
+                                            {p.title}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
+        </div>
+    );
+};
+
+interface WriteupRouteProps {
+    orderedPosts: BlogPost[];
+    onSelect: (slug: string) => void;
+}
+
+const WriteupRoute: React.FC<WriteupRouteProps> = ({
+    orderedPosts,
+    onSelect,
+}) => {
+    const { slug } = useParams<{ slug: string }>();
+    const post = posts.find((p) => p.slug === slug);
+
+    if (!post) {
+        return <WriteupNotFound attemptedSlug={slug} onSelect={onSelect} orderedPosts={orderedPosts} />;
+    }
+
+    return <WriteupView post={post} orderedPosts={orderedPosts} onSelect={onSelect} />;
+};
+
+interface WriteupIndexProps {
+    orderedPosts: BlogPost[];
+}
+
+const WriteupIndex: React.FC<WriteupIndexProps> = ({ orderedPosts }) => {
+    const navigate = useNavigate();
+
+    useEffect(() => {
+        if (orderedPosts[0]) {
+            navigate(`/blog/${orderedPosts[0].slug}`, { replace: true });
+        }
+    }, [orderedPosts, navigate]);
+
+    return (
+        <div style={styles.contentOuter}>
+            <div style={styles.contentInner} className="blog-post-content">
+                <p style={styles.statusText}>
+                    {orderedPosts.length > 0
+                        ? 'Opening first writeup...'
+                        : 'No writeups yet. Add one in src/assets/blog/posts.ts.'}
+                </p>
+            </div>
+        </div>
+    );
+};
+
+interface WriteupNotFoundProps {
+    attemptedSlug?: string;
+    orderedPosts: BlogPost[];
+    onSelect: (slug: string) => void;
+}
+
+const WriteupNotFound: React.FC<WriteupNotFoundProps> = ({
+    attemptedSlug,
+    orderedPosts,
+    onSelect,
+}) => {
+    return (
+        <div style={styles.contentOuter}>
+            <div style={styles.notFound}>
+                <p style={styles.notFoundCode}>C:\WRITEUPS&gt; TYPE {attemptedSlug || 'file'}.md</p>
+                <h2 style={styles.notFoundTitle}>FILE NOT FOUND</h2>
+                <p style={styles.notFoundText}>
+                    The writeup "{attemptedSlug || 'unknown'}" does not exist or was moved.
+                </p>
+                <p style={styles.notFoundHint}>
+                    Pick a file from the list on the left, or open the latest writeup.
+                </p>
+                {orderedPosts[0] && (
+                    <button
+                        type="button"
+                        className="site-button"
+                        onClick={() => onSelect(orderedPosts[0].slug)}
+                        style={{ marginTop: 16, alignSelf: 'flex-start' }}
+                    >
+                        Open latest writeup
+                    </button>
+                )}
+            </div>
+        </div>
+    );
+};
+
 const Blog: React.FC<BlogProps> = (props) => {
     const { initWidth, initHeight } = useInitialWindowSize({ margin: 120 });
     const navigate = useNavigate();
     const location = useLocation();
-    let routeSlug: string | undefined;
-    if (location.pathname.startsWith('/blog/')) {
-        const raw = location.pathname.replace('/blog/', '');
-        try {
-            routeSlug = decodeURIComponent(raw);
-        } catch {
-            routeSlug = raw;
-        }
-    }
-
-    const [content, setContent] = useState<string>('');
-    const [loading, setLoading] = useState<boolean>(false);
-    const [error, setError] = useState<string>('');
     const [query, setQuery] = useState<string>('');
     const [category, setCategory] = useState<Category>('all');
-    const [lastSlug, setLastSlug] = useState<string>(sortPosts(posts)[0]?.slug || '');
 
     const orderedPosts = useMemo(() => sortPosts(posts), []);
 
-    const selectedPost = useMemo(() => {
-        if (routeSlug) {
-            const match = posts.find((p) => p.slug === routeSlug);
-            if (match) return match;
+    let activeSlug: string | undefined;
+    if (location.pathname.startsWith('/blog/')) {
+        const raw = location.pathname.replace('/blog/', '').split('/')[0] || '';
+        try {
+            activeSlug = decodeURIComponent(raw);
+        } catch {
+            activeSlug = raw;
         }
-        const fallback = posts.find((p) => p.slug === lastSlug);
-        return fallback || orderedPosts[0];
-    }, [routeSlug, orderedPosts, lastSlug]);
-
-    useEffect(() => {
-        if (selectedPost?.slug) setLastSlug(selectedPost.slug);
-    }, [selectedPost]);
+    }
 
     const filteredPosts = useMemo(() => {
         const normalizedQuery = query.trim().toLowerCase();
@@ -111,59 +331,7 @@ const Blog: React.FC<BlogProps> = (props) => {
         });
     }, [orderedPosts, query, category]);
 
-    const headings = useMemo(() => getHeadings(content), [content]);
-
-    const relatedPosts = useMemo(() => {
-        if (!selectedPost) return [];
-        return orderedPosts
-            .filter((post) => post.slug !== selectedPost.slug)
-            .map((post) => {
-                const sharedTags = post.tags.filter((tag) =>
-                    selectedPost.tags.includes(tag)
-                ).length;
-                const sameOs = post.os && post.os === selectedPost.os ? 1 : 0;
-                const sameDifficulty =
-                    post.difficulty && post.difficulty === selectedPost.difficulty
-                        ? 1
-                        : 0;
-                return { post, score: sharedTags + sameOs + sameDifficulty };
-            })
-            .filter(({ score }) => score > 0)
-            .sort((a, b) => b.score - a.score)
-            .slice(0, 3)
-            .map(({ post }) => post);
-    }, [orderedPosts, selectedPost]);
-
-    useEffect(() => {
-        if (!selectedPost) return;
-        let cancelled = false;
-        setLoading(true);
-        setError('');
-        setContent('');
-        const url = `${process.env.PUBLIC_URL}/blog/posts/${selectedPost.slug}.md`;
-
-        fetch(url)
-            .then((res) => {
-                if (!res.ok) {
-                    throw new Error(`Could not load post (${res.status})`);
-                }
-                return res.text();
-            })
-            .then((text) => {
-                if (cancelled) return;
-                setContent(text);
-                setLoading(false);
-            })
-            .catch((err: Error) => {
-                if (cancelled) return;
-                setError(err.message || 'Failed to load post.');
-                setLoading(false);
-            });
-
-        return () => {
-            cancelled = true;
-        };
-    }, [selectedPost]);
+    const selectedPost = posts.find((p) => p.slug === activeSlug);
 
     const selectPost = (slug: string) => {
         navigate(`/blog/${slug}`);
@@ -212,7 +380,7 @@ const Blog: React.FC<BlogProps> = (props) => {
                                 onClick={() => setCategory(item)}
                                 style={Object.assign(
                                     {},
-                                   styles.categoryButton,
+                                    styles.categoryButton,
                                     category === item && styles.categoryButtonActive
                                 )}
                             >
@@ -223,7 +391,7 @@ const Blog: React.FC<BlogProps> = (props) => {
 
                     <div style={styles.list}>
                         {filteredPosts.map((post) => {
-                            const isActive = post.slug === selectedPost?.slug;
+                            const isActive = post.slug === activeSlug;
                             return (
                                 <button
                                     key={post.slug}
@@ -305,36 +473,6 @@ const Blog: React.FC<BlogProps> = (props) => {
                             <p style={styles.emptyListText}>No matching files.</p>
                         )}
                     </div>
-
-                    {headings.length > 0 && (
-                        <div style={styles.toc}>
-                            <p style={styles.tocTitle}>ON THIS PAGE</p>
-                            <div style={styles.tocList}>
-                                {headings.map((heading) => (
-                                    <a
-                                        key={`${heading.id}-${heading.text}`}
-                                        href={`#${heading.id}`}
-                                        className="blog-toc-link"
-                                        onClick={(event) => {
-                                            event.preventDefault();
-                                            const target =
-                                                document.getElementById(
-                                                    heading.id
-                                                );
-                                            if (target) {
-                                                target.scrollIntoView({
-                                                    behavior: 'smooth',
-                                                    block: 'start',
-                                                });
-                                            }
-                                        }}
-                                    >
-                                        {heading.text}
-                                    </a>
-                                ))}
-                            </div>
-                        </div>
-                    )}
                 </div>
 
                 <div style={styles.rightPane}>
@@ -342,9 +480,7 @@ const Blog: React.FC<BlogProps> = (props) => {
                         <div style={styles.toolbarLeft}>
                             <p style={styles.toolbarPath}>
                                 C:\USERS\0XDAGDEG\DOCUMENTS\WRITEUPS
-                                {selectedPost
-                                    ? `\\${selectedPost.slug}.md`
-                                    : ''}
+                                {activeSlug ? `\\${activeSlug}.md` : ''}
                             </p>
                         </div>
                         <div style={styles.toolbarRight}>
@@ -356,85 +492,38 @@ const Blog: React.FC<BlogProps> = (props) => {
                         </div>
                     </div>
 
-                    {selectedPost && (
-                        <div style={styles.propertiesBar}>
-                            <span style={styles.property}>
-                                <b>TITLE:</b> {selectedPost.title}
-                            </span>
-                            <span style={styles.property}>
-                                <b>BOX:</b> {selectedPost.box || 'N/A'}
-                            </span>
-                            <span style={styles.property}>
-                                <b>OS:</b> {selectedPost.os || 'N/A'}
-                            </span>
-                            <span style={styles.property}>
-                                <b>LEVEL:</b>{' '}
-                                {selectedPost.difficulty || 'N/A'}
-                            </span>
-                        </div>
-                    )}
-
-                    <div style={styles.contentOuter}>
-                        <div
-                            id="blog-reader"
-                            style={styles.contentInner}
-                            className="blog-post-content"
-                        >
-                            {loading && (
-                                <p style={styles.statusText}>Opening file...</p>
-                            )}
-                            {!loading && error && (
-                                <div>
-                                    <p style={styles.errorText}>
-                                        Failed to load this file.
-                                    </p>
-                                    <p style={styles.statusText}>{error}</p>
-                                </div>
-                            )}
-                            {!loading && !error && selectedPost && (
-                                <>
-                                    <ReactMarkdown
-                                        remarkPlugins={[remarkGfm]}
-                                        rehypePlugins={[
-                                            rehypeSlug,
-                                            rehypeHighlight,
-                                        ]}
-                                    >
-                                        {content}
-                                    </ReactMarkdown>
-
-                                    {relatedPosts.length > 0 && (
-                                        <div style={styles.related}>
-                                            <h3>RELATED FILES</h3>
-                                            <div style={styles.relatedList}>
-                                                {relatedPosts.map((post) => (
-                                                    <button
-                                                        key={post.slug}
-                                                        type="button"
-                                                        className="site-button"
-                                                        onClick={() =>
-                                                            selectPost(post.slug)
-                                                        }
-                                                        style={
-                                                            styles.relatedButton
-                                                        }
-                                                    >
-                                                        {post.title}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                </>
-                            )}
-                            {!loading && !error && !selectedPost && (
-                                <p style={styles.statusText}>
-                                    No files found. Add one in{' '}
-                                    <code>src/assets/blog/posts.ts</code>.
-                                </p>
-                            )}
-                        </div>
-                    </div>
+                    <Routes>
+                        <Route
+                            path="/blog"
+                            element={
+                                <WriteupIndex orderedPosts={orderedPosts} />
+                            }
+                        />
+                        <Route
+                            path="/blog/:slug"
+                            element={
+                                <WriteupRoute
+                                    orderedPosts={orderedPosts}
+                                    onSelect={selectPost}
+                                />
+                            }
+                        />
+                        <Route
+                            path="/blog/*"
+                            element={
+                                <WriteupNotFound
+                                    orderedPosts={orderedPosts}
+                                    onSelect={selectPost}
+                                />
+                            }
+                        />
+                        <Route
+                            path="*"
+                            element={
+                                <WriteupIndex orderedPosts={orderedPosts} />
+                            }
+                        />
+                    </Routes>
                 </div>
             </div>
         </Window>
@@ -580,24 +669,6 @@ const styles: StyleSheetCSS = {
         padding: 12,
         color: '#444',
     },
-    toc: {
-        flexDirection: 'column',
-        maxHeight: 150,
-        overflowY: 'auto',
-        borderTop: '1px solid #808080',
-        padding: '8px 12px',
-        backgroundColor: '#cfcfcf',
-    },
-    tocTitle: {
-        fontFamily: 'MSSerif',
-        fontSize: 10,
-        letterSpacing: 1,
-        marginBottom: 4,
-    },
-    tocList: {
-        flexDirection: 'column',
-        gap: 2,
-    },
     rightPane: {
         flex: 1,
         flexDirection: 'column',
@@ -658,6 +729,25 @@ const styles: StyleSheetCSS = {
         color: '#333',
         whiteSpace: 'nowrap',
     },
+    readerTop: {
+        flexDirection: 'column',
+        borderBottom: '1px solid #a0a0a0',
+    },
+    tocInline: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 10,
+        padding: '6px 12px',
+        backgroundColor: '#e8e8e8',
+        alignItems: 'center',
+    },
+    tocInlineTitle: {
+        fontFamily: 'MSSerif',
+        fontSize: 10,
+        color: '#444',
+        letterSpacing: 1,
+        marginRight: 4,
+    },
     contentOuter: {
         flex: 1,
         padding: 8,
@@ -702,6 +792,41 @@ const styles: StyleSheetCSS = {
     relatedButton: {
         fontSize: 12,
         padding: '4px 10px',
+    },
+    notFound: {
+        flex: 1,
+        backgroundColor: '#ffffff',
+        border: '2px solid',
+        borderColor: '#808080 #ffffff #ffffff #808080',
+        boxShadow: 'inset 1px 1px #404040, inset -1px -1px #dfdfdf',
+        padding: 32,
+        flexDirection: 'column',
+        minHeight: 0,
+    },
+    notFoundCode: {
+        fontFamily: 'Terminal, monospace',
+        fontSize: 14,
+        color: '#000080',
+        marginBottom: 16,
+    },
+    notFoundTitle: {
+        fontFamily: 'MillenniumBold, MSSerif, serif',
+        fontSize: 28,
+        color: '#000080',
+        marginBottom: 12,
+    },
+    notFoundText: {
+        fontFamily: 'MSSerif',
+        fontSize: 14,
+        color: '#333',
+        marginBottom: 8,
+        lineHeight: 1.5,
+    },
+    notFoundHint: {
+        fontFamily: 'MSSerif',
+        fontSize: 13,
+        color: '#555',
+        lineHeight: 1.5,
     },
 };
 

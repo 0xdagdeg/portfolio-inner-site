@@ -519,14 +519,10 @@ input:active {
 }
 
 .blog-toc-link {
-    display: block;
     font-family: MSSerif, sans-serif;
     font-size: 11px;
     color: #000080;
     text-decoration: none;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     padding: 1px 0;
     cursor: pointer;
 }
