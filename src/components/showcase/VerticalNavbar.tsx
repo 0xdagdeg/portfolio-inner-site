@@ -9,7 +9,8 @@ const VerticalNavbar: React.FC<VerticalNavbarProps> = (props) => {
     const [isHome, setIsHome] = useState(false);
 
     useEffect(() => {
-        if (location.pathname === '/') {
+        const path = location.pathname;
+        if (path === '/' || path.startsWith('/blog')) {
             setIsHome(true);
         } else {
             setIsHome(false);
