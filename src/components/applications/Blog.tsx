@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -52,24 +53,39 @@ const getHeadings = (markdown: string): { id: string; text: string }[] => {
 
 const Blog: React.FC<BlogProps> = (props) => {
     const { initWidth, initHeight } = useInitialWindowSize({ margin: 120 });
-    const width = Math.min(1100, Math.max(860, initWidth));
-    const height = Math.min(760, Math.max(560, initHeight));
+    const navigate = useNavigate();
+    const location = useLocation();
+    let routeSlug: string | undefined;
+    if (location.pathname.startsWith('/blog/')) {
+        const raw = location.pathname.replace('/blog/', '');
+        try {
+            routeSlug = decodeURIComponent(raw);
+        } catch {
+            routeSlug = raw;
+        }
+    }
 
-    const [selectedSlug, setSelectedSlug] = useState<string>(
-        sortPosts(posts)[0]?.slug || ''
-    );
     const [content, setContent] = useState<string>('');
     const [loading, setLoading] = useState<boolean>(false);
     const [error, setError] = useState<string>('');
     const [query, setQuery] = useState<string>('');
     const [category, setCategory] = useState<Category>('all');
+    const [lastSlug, setLastSlug] = useState<string>(sortPosts(posts)[0]?.slug || '');
 
     const orderedPosts = useMemo(() => sortPosts(posts), []);
 
-    const selectedPost = useMemo(
-        () => posts.find((p) => p.slug === selectedSlug) || orderedPosts[0],
-        [selectedSlug, orderedPosts]
-    );
+    const selectedPost = useMemo(() => {
+        if (routeSlug) {
+            const match = posts.find((p) => p.slug === routeSlug);
+            if (match) return match;
+        }
+        const fallback = posts.find((p) => p.slug === lastSlug);
+        return fallback || orderedPosts[0];
+    }, [routeSlug, orderedPosts, lastSlug]);
+
+    useEffect(() => {
+        if (selectedPost?.slug) setLastSlug(selectedPost.slug);
+    }, [selectedPost]);
 
     const filteredPosts = useMemo(() => {
         const normalizedQuery = query.trim().toLowerCase();
@@ -150,7 +166,7 @@ const Blog: React.FC<BlogProps> = (props) => {
     }, [selectedPost]);
 
     const selectPost = (slug: string) => {
-        setSelectedSlug(slug);
+        navigate(`/blog/${slug}`);
         const reader = document.getElementById('blog-reader');
         if (reader) reader.scrollTop = 0;
     };
@@ -159,8 +175,8 @@ const Blog: React.FC<BlogProps> = (props) => {
         <Window
             top={24}
             left={56}
-            width={width}
-            height={height}
+            width={initWidth}
+            height={initHeight}
             windowTitle="Writeup Explorer - 0xdagdeg"
             windowBarIcon="windowExplorerIcon"
             closeWindow={props.onClose}
