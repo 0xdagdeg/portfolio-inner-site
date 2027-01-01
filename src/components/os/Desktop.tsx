@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Colors from '../../constants/colors';
 import ShowcaseExplorer from '../applications/ShowcaseExplorer';
 import Doom from '../applications/Doom';
@@ -9,6 +10,7 @@ import { IconName } from '../../assets/icons';
 import Credits from '../applications/Credits';
 import wallpaper from '../../assets/pictures/windows-wallpaper.jpg'
 import ArcadeMachine from '../applications/ArcadeMachine';
+import Blog from '../applications/Blog';
 
 export interface DesktopProps { }
 
@@ -46,6 +48,12 @@ const APPLICATIONS: {
         shortcutIcon: 'credits',
         component: Credits,
     },
+    blog: {
+        key: 'blog',
+        name: 'Writeups',
+        shortcutIcon: 'cd',
+        component: Blog,
+    },
 };
 
 const Desktop: React.FC<DesktopProps> = (props) => {
@@ -55,6 +63,10 @@ const Desktop: React.FC<DesktopProps> = (props) => {
 
     const [shutdown, setShutdown] = useState(false);
     const [numShutdowns, setNumShutdowns] = useState(1);
+    const location = useLocation();
+    const navigate = useNavigate();
+    const openAppRef = React.useRef<(key: string) => void>(() => {});
+    const didInitRef = React.useRef(false);
 
     useEffect(() => {
         if (shutdown === true) {
@@ -63,36 +75,7 @@ const Desktop: React.FC<DesktopProps> = (props) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [shutdown]);
 
-    useEffect(() => {
-        const newShortcuts: DesktopShortcutProps[] = [];
-        Object.keys(APPLICATIONS).forEach((key) => {
-            const app = APPLICATIONS[key];
-            newShortcuts.push({
-                shortcutName: app.name,
-                icon: app.shortcutIcon,
-                onOpen: () => {
-                    addWindow(
-                        app.key,
-                        <app.component
-                            onInteract={() => onWindowInteract(app.key)}
-                            onMinimize={() => minimizeWindow(app.key)}
-                            onClose={() => removeWindow(app.key)}
-                            key={app.key}
-                        />
-                    );
-                },
-            });
-        });
-
-        newShortcuts.forEach((shortcut) => {
-            if (shortcut.shortcutName === 'My Showcase') {
-                shortcut.onOpen();
-            }
-        });
-
-        setShortcuts(newShortcuts);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    // shortcuts/opening are initialized below after window helpers
 
     const rebootDesktop = useCallback(() => {
         setWindows({});
@@ -167,19 +150,95 @@ const Desktop: React.FC<DesktopProps> = (props) => {
 
     const addWindow = useCallback(
         (key: string, element: JSX.Element) => {
-            setWindows((prevState) => ({
-                ...prevState,
-                [key]: {
-                    zIndex: getHighestZIndex() + 1,
-                    minimized: false,
-                    component: element,
-                    name: APPLICATIONS[key].name,
-                    icon: APPLICATIONS[key].shortcutIcon,
-                },
-            }));
+            setWindows((prevState) => {
+                const highest = Object.keys(prevState).reduce((acc, k) => {
+                    const w = prevState[k];
+                    return w && w.zIndex > acc ? w.zIndex : acc;
+                }, 0);
+                if (prevState[key]) {
+                    return {
+                        ...prevState,
+                        [key]: {
+                            ...prevState[key],
+                            zIndex: highest + 1,
+                            minimized: false,
+                        },
+                    };
+                }
+                return {
+                    ...prevState,
+                    [key]: {
+                        zIndex: highest + 1,
+                        minimized: false,
+                        component: element,
+                        name: APPLICATIONS[key].name,
+                        icon: APPLICATIONS[key].shortcutIcon,
+                    },
+                };
+            });
         },
-        [getHighestZIndex]
+        []
     );
+
+    const openApp = useCallback(
+        (key: string) => {
+            const app = APPLICATIONS[key];
+            if (!app) return;
+            addWindow(
+                app.key,
+                <app.component
+                    onInteract={() => onWindowInteract(app.key)}
+                    onMinimize={() => minimizeWindow(app.key)}
+                    onClose={() => removeWindow(app.key)}
+                    key={app.key}
+                />
+            );
+        },
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [addWindow, onWindowInteract, minimizeWindow, removeWindow]
+    );
+
+    useEffect(() => {
+        openAppRef.current = openApp;
+    }, [openApp]);
+
+    useEffect(() => {
+        if (didInitRef.current) return;
+        didInitRef.current = true;
+
+        const newShortcuts: DesktopShortcutProps[] = [];
+        Object.keys(APPLICATIONS).forEach((key) => {
+            const app = APPLICATIONS[key];
+            newShortcuts.push({
+                shortcutName: app.name,
+                icon: app.shortcutIcon,
+                onOpen: () => {
+                    if (app.key === 'blog') {
+                        if (!window.location.hash.startsWith('#/blog')) {
+                            navigate('/blog');
+                        }
+                    }
+                    openAppRef.current(app.key);
+                },
+            });
+        });
+
+        // Auto-open showcase unless landing directly on a blog deep link.
+        const initialHash = window.location.hash.replace(/^#/, '') || '/';
+        if (!initialHash.startsWith('/blog')) {
+            openAppRef.current('showcase');
+        }
+
+        setShortcuts(newShortcuts);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    useEffect(() => {
+        if (location.pathname.startsWith('/blog')) {
+            openAppRef.current('blog');
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.pathname]);
 
     return !shutdown ? (
         <div style={styles.desktop}>

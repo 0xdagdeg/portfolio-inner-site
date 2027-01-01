@@ -19,6 +19,7 @@ import windowsStartIcon from './windowsStartIcon.png';
 import scrabbleIcon from './scrabbleIcon.png';
 import close from './close.png';
 import arcadeMachine from './arcadeMachine.png';
+import cd from './cd.png';
 
 const icons = {
     windowResize: windowResize,
@@ -40,6 +41,7 @@ const icons = {
     windowsStartIcon: windowsStartIcon,
     trailIcon: trailIcon,
     arcadeMachine: arcadeMachine,
+    cd: cd,
 };
 
 export type IconName = keyof typeof icons;
