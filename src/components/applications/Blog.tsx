@@ -3,8 +3,12 @@ import { Routes, Route, useLocation, useNavigate, useParams } from 'react-router
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
+import rehypeRaw from 'rehype-raw';
 import rehypeSlug from 'rehype-slug';
 import 'highlight.js/styles/atom-one-dark.css';
+import powershell from 'highlight.js/lib/languages/powershell';
+import dos from 'highlight.js/lib/languages/dos';
+import bash from 'highlight.js/lib/languages/bash';
 import Window from '../os/Window';
 import useInitialWindowSize from '../../hooks/useInitialWindowSize';
 import posts, { BlogPost } from '../../assets/blog/posts';
@@ -118,88 +122,92 @@ const WriteupView: React.FC<WriteupViewProps> = ({
 
     return (
         <div style={styles.contentOuter}>
-            <div style={styles.readerTop}>
-                <div style={styles.propertiesBar}>
-                    <span style={styles.property}>
-                        <b>TITLE:</b> {post.title}
-                    </span>
-                    <span style={styles.property}>
-                        <b>BOX:</b> {post.box || 'N/A'}
-                    </span>
-                    <span style={styles.property}>
-                        <b>OS:</b> {post.os || 'N/A'}
-                    </span>
-                    <span style={styles.property}>
-                        <b>LEVEL:</b> {post.difficulty || 'N/A'}
-                    </span>
-                </div>
-                {headings.length > 0 && (
-                    <div style={styles.tocInline}>
-                        <span style={styles.tocInlineTitle}>JUMP TO:</span>
-                        {headings.map((heading) => (
-                            <a
-                                key={`${heading.id}-${heading.text}`}
-                                href={`#${heading.id}`}
-                                className="blog-toc-link"
-                                onClick={(event) => {
-                                    event.preventDefault();
-                                    const target = document.getElementById(
-                                        heading.id
-                                    );
-                                    if (target) {
-                                        target.scrollIntoView({
-                                            behavior: 'smooth',
-                                            block: 'start',
-                                        });
-                                    }
-                                }}
-                            >
-                                {heading.text}
-                            </a>
-                        ))}
+            <div style={styles.readerLayout}>
+                <div style={styles.readerMain}>
+                    <div style={styles.propertiesBar}>
+                        <span style={styles.property}>
+                            <b>TITLE:</b> {post.title}
+                        </span>
+                        <span style={styles.property}>
+                            <b>BOX:</b> {post.box || 'N/A'}
+                        </span>
+                        <span style={styles.property}>
+                            <b>OS:</b> {post.os || 'N/A'}
+                        </span>
+                        <span style={styles.property}>
+                            <b>LEVEL:</b> {post.difficulty || 'N/A'}
+                        </span>
                     </div>
-                )}
-            </div>
-            <div
-                id="blog-reader"
-                style={styles.contentInner}
-                className="blog-post-content"
-            >
-                {loading && <p style={styles.statusText}>Opening file...</p>}
-                {!loading && error && (
-                    <div>
-                        <p style={styles.errorText}>Failed to load this file.</p>
-                        <p style={styles.statusText}>{error}</p>
-                    </div>
-                )}
-                {!loading && !error && (
-                    <>
-                        <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            rehypePlugins={[rehypeSlug, rehypeHighlight]}
-                        >
-                            {content}
-                        </ReactMarkdown>
-
-                        {relatedPosts.length > 0 && (
-                            <div style={styles.related}>
-                                <h3>RELATED FILES</h3>
-                                <div style={styles.relatedList}>
-                                    {relatedPosts.map((p) => (
-                                        <button
-                                            key={p.slug}
-                                            type="button"
-                                            className="site-button"
-                                            onClick={() => onSelect(p.slug)}
-                                            style={styles.relatedButton}
-                                        >
-                                            {p.title}
-                                        </button>
-                                    ))}
-                                </div>
+                    <div
+                        id="blog-reader"
+                        style={styles.contentInner}
+                        className="blog-post-content"
+                    >
+                        {loading && <p style={styles.statusText}>Opening file...</p>}
+                        {!loading && error && (
+                            <div>
+                                <p style={styles.errorText}>Failed to load this file.</p>
+                                <p style={styles.statusText}>{error}</p>
                             </div>
                         )}
-                    </>
+                        {!loading && !error && (
+                            <>
+                                <ReactMarkdown
+                                    remarkPlugins={[remarkGfm]}
+                                    rehypePlugins={[rehypeRaw, rehypeSlug, [rehypeHighlight, { ignoreMissing: true, languages: { powershell, dos, bash } }]]}
+                                >
+                                    {content}
+                                </ReactMarkdown>
+
+                                {relatedPosts.length > 0 && (
+                                    <div style={styles.related}>
+                                        <h3>RELATED FILES</h3>
+                                        <div style={styles.relatedList}>
+                                            {relatedPosts.map((p) => (
+                                                <button
+                                                    key={p.slug}
+                                                    type="button"
+                                                    className="site-button"
+                                                    onClick={() => onSelect(p.slug)}
+                                                    style={styles.relatedButton}
+                                                >
+                                                    {p.title}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </div>
+                </div>
+                {headings.length > 0 && !loading && !error && (
+                    <div style={styles.tocSide}>
+                        <p style={styles.tocSideTitle}>JUMP TO</p>
+                        <div style={styles.tocSideList}>
+                            {headings.map((heading) => (
+                                <a
+                                    key={`${heading.id}-${heading.text}`}
+                                    href={`#${heading.id}`}
+                                    className="blog-toc-link"
+                                    onClick={(event) => {
+                                        event.preventDefault();
+                                        const target = document.getElementById(
+                                            heading.id
+                                        );
+                                        if (target) {
+                                            target.scrollIntoView({
+                                                behavior: 'smooth',
+                                                block: 'start',
+                                            });
+                                        }
+                                    }}
+                                >
+                                    {heading.text}
+                                </a>
+                            ))}
+                        </div>
+                    </div>
                 )}
             </div>
         </div>
@@ -729,30 +737,51 @@ const styles: StyleSheetCSS = {
         color: '#333',
         whiteSpace: 'nowrap',
     },
-    readerTop: {
-        flexDirection: 'column',
-        borderBottom: '1px solid #a0a0a0',
-    },
-    tocInline: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 10,
-        padding: '6px 12px',
-        backgroundColor: '#e8e8e8',
-        alignItems: 'center',
-    },
-    tocInlineTitle: {
-        fontFamily: 'MSSerif',
-        fontSize: 10,
-        color: '#444',
-        letterSpacing: 1,
-        marginRight: 4,
-    },
     contentOuter: {
         flex: 1,
         padding: 8,
         minHeight: 0,
         flexDirection: 'column',
+    },
+    readerLayout: {
+        flex: 1,
+        minHeight: 0,
+        flexDirection: 'row',
+    },
+    readerMain: {
+        flex: 1,
+        minWidth: 0,
+        minHeight: 0,
+        flexDirection: 'column',
+    },
+    tocSide: {
+        width: 180,
+        minWidth: 140,
+        maxWidth: 220,
+        marginLeft: 8,
+        border: '2px solid',
+        borderColor: '#808080 #ffffff #ffffff #808080',
+        boxShadow: 'inset 1px 1px #404040, inset -1px -1px #dfdfdf',
+        backgroundColor: '#efefef',
+        padding: 8,
+        overflowY: 'auto',
+        overflowX: 'hidden',
+        flexShrink: 0,
+        flexDirection: 'column',
+    },
+    tocSideTitle: {
+        fontFamily: 'MSSerif',
+        fontSize: 10,
+        fontWeight: 'bold' as any,
+        letterSpacing: 1,
+        color: '#000080',
+        marginBottom: 8,
+        paddingBottom: 4,
+        borderBottom: '1px solid #a0a0a0',
+    },
+    tocSideList: {
+        flexDirection: 'column',
+        gap: 4,
     },
     contentInner: {
         flex: 1,
